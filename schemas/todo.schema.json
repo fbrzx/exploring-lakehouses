@@ -1,0 +1,20 @@
+{
+  "$id": "https://example.com/schemas/todo.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Todo",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string"},
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Task title",
+      "description": "Describe what needs to be done"
+    },
+    "completed": {"type": "boolean", "title": "Completed"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"}
+  },
+  "required": ["id", "title", "completed"],
+  "additionalProperties": false
+}

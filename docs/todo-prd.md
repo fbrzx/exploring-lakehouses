@@ -33,11 +33,13 @@ It must be designed for **local-first** execution with **cloud deployment readin
 ## Components
 
 ### 1. Frontend
-**Tech:** React + TypeScript  
+**Tech:** React + TypeScript (bundled with Vite)
 **Functionality:**
 - CRUD operations on TODO items.
-- Communicate with API through REST endpoints.  
-**Build:** Containerized, served via `nginx` or `vite preview` in production mode.  
+- Communicate with API through REST endpoints.
+- Derive form UX (validation, helper copy, defaults) from the shared JSON schema wherever possible so new schema revisions propagate automatically.
+**Build:** Containerized, served via `nginx` or `vite preview` in production mode.
+- Styling should rely on CSS custom properties to provide a polished default theme that is simple to reskin.
 **Testing:** Jest + React Testing Library (≥80% coverage).
 
 ---
@@ -50,11 +52,13 @@ It must be designed for **local-first** execution with **cloud deployment readin
 **Docs:** Auto-generated OpenAPI (Swagger UI) at `/docs`.  
 **Schemas:**
 - Imports shared JSON schemas from `./schemas`.
-- Keep request/response wrappers separate from the schemas.  
+- Keep request/response wrappers separate from the schemas.
+- Expose schema metadata to clients (e.g., via `/schemas/todo`) so downstream experiences share a single source of truth.
 **Storage:**
 - Interacts with Spark cluster for persistent storage.  
 **Testing:**
-- Pytest + coverage (≥80% on custom logic).  
+- Pytest + coverage (≥80% on custom logic).
+- Provide an integration test that exercises create/read/update/delete against the running API to validate container provisioning and clean-up.
 **Config:**
 - Use `.env` and Pydantic `BaseSettings` for configuration.
 - Local by default, environment variables for cloud overrides.
@@ -163,3 +167,4 @@ logs:
 - Self-documenting API via Swagger.
 - Persisted TODO data in Spark Delta Lake.
 - Jupyter interface for admin and analytics.
+- End-to-end CRUD integration test validating container orchestration.

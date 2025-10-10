@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+node_modules/
+.env
+lakehouse/
+.lakehouse/
+coverage/
+frontend/dist/
+.notebook
+.sparkStaging/
+.ipynb_checkpoints/
