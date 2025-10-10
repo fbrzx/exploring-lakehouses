@@ -6,14 +6,24 @@ from typing import Any, Dict, List
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from jsonschema import Draft7Validator
 
 from .config import Settings, get_settings
 from .models import Todo, TodoCreate, TodoUpdate
 from .storage import InMemoryTodoStorage, SparkTodoStorage
+import os
 
 
 app = FastAPI(title="Lakehouse TODO API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @lru_cache
@@ -22,7 +32,9 @@ def _load_schema(schema_path: str) -> Dict[str, Any]:
         return json.load(handle)
 
 
-def get_storage(settings: Settings = Depends(get_settings)) -> SparkTodoStorage:
+def get_storage(settings: Settings = Depends(get_settings)) -> SparkTodoStorage | InMemoryTodoStorage:
+    if os.environ.get("TODO_STORAGE_BACKEND", "").lower() == "memory":
+        return InMemoryTodoStorage()
     return SparkTodoStorage(settings.spark_master, settings.resolved_data_path)
 
 

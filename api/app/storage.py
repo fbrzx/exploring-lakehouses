@@ -121,10 +121,22 @@ class SparkTodoStorage:
 
     def delete_todo(self, todo_id: str) -> bool:
         frame = self._load_frame()
-        remaining = frame.filter(col("id") != todo_id)
-        if remaining.count() == frame.count():
+        rows = frame.collect()
+        filtered = [
+            (
+                row["id"],
+                row["title"],
+                row["completed"],
+                row["created_at"],
+                row["updated_at"],
+            )
+            for row in rows
+            if row["id"] != todo_id
+        ]
+        if len(filtered) == len(rows):
             return False
-        self._write_frame(remaining)
+        updated = self.spark.createDataFrame(filtered, schema=self.schema)
+        self._write_frame(updated)
         return True
 
 

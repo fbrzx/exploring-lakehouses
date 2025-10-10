@@ -7,15 +7,19 @@ services:
     ports:
       - "3000:4173"
     environment:
-      - VITE_API_URL=http://api:8000
+      - VITE_API_URL=http://localhost:8000
     depends_on:
       - api
     volumes:
       - ~/.img-data/lakehouse:/lakehouse
 
   api:
-    build: ./api
+    build:
+      context: .
+      dockerfile: api/Dockerfile
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
     environment:
       TODO_APP_NAME: exploring-lakehouses-api
       TODO_SPARK_MASTER: spark://spark-master:7077
@@ -28,7 +32,6 @@ services:
   spark-master:
     build:
       context: ./spark
-      target: master
     hostname: spark-master
     ports:
       - "7077:7077"
@@ -42,7 +45,6 @@ services:
   spark-worker:
     build:
       context: ./spark
-      target: worker
     environment:
       - SPARK_MODE=worker
       - SPARK_MASTER_URL=spark://spark-master:7077

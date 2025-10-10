@@ -56,12 +56,16 @@ It must be designed for **local-first** execution with **cloud deployment readin
 - Expose schema metadata to clients (e.g., via `/schemas/todo`) so downstream experiences share a single source of truth.
 **Storage:**
 - Interacts with Spark cluster for persistent storage.  
+- Runtime dependency: API container must ship with OpenJDK 17 (headless) so PySpark can start the Java gateway when connecting to Spark.
+- Keep PySpark version aligned with the Spark cluster images (e.g., Spark 3.5.1 ↔ PySpark 3.5.1) to avoid Java serialization mismatches.
+- Align Python minor versions between the API (driver) and Spark containers (workers); today both run Python 3.10 to keep PySpark happy.
 **Testing:**
 - Pytest + coverage (≥80% on custom logic).
-- Provide an integration test that exercises create/read/update/delete against the running API to validate container provisioning and clean-up.
+- Provide an integration test that exercises create/read/update/delete against the running API to validate container provisioning and clean-up (a FastAPI client smoke test lives in `api/tests/test_api.py`; extend it for end-to-end verification as Spark integration solidifies).
 **Config:**
 - Use `.env` and Pydantic `BaseSettings` for configuration.
 - Local by default, environment variables for cloud overrides.
+- Prefer single-step code generation where possible (e.g., regenerate Pydantic models or TypeScript types from shared schemas) to keep API contracts in sync with minimal manual editing.
 
 ---
 

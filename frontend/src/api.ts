@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Todo, TodoInput, TodoJsonSchema } from './types';
+import { Todo, TodoInput, TodoJsonSchema, TodoUpdateInput } from './types';
 
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
@@ -20,7 +20,7 @@ export const createTodo = async (payload: TodoInput): Promise<Todo> => {
   return data;
 };
 
-export const updateTodo = async (id: string, payload: TodoInput): Promise<Todo> => {
+export const updateTodo = async (id: string, payload: TodoUpdateInput): Promise<Todo> => {
   const { data } = await client.put<Todo>(`/todos/${id}`, payload);
   return data;
 };

@@ -11,6 +11,11 @@ export interface TodoInput {
   completed?: boolean;
 }
 
+export interface TodoUpdateInput {
+  title?: string;
+  completed?: boolean;
+}
+
 export interface JsonSchemaProperty {
   title?: string;
   description?: string;
