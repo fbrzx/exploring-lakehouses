@@ -1,0 +1,74 @@
+version: "3.9"
+
+services:
+  frontend:
+    build: ./frontend
+    command: ["npm", "run", "preview", "--", "--host", "0.0.0.0", "--port", "4173"]
+    ports:
+      - "3000:4173"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+    depends_on:
+      - api
+    volumes:
+      - ~/.img-data/lakehouse:/lakehouse
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    environment:
+      TODO_APP_NAME: exploring-lakehouses-api
+      TODO_SPARK_MASTER: spark://spark-master:7077
+      TODO_DATA_PATH: /lakehouse/todos
+    volumes:
+      - ~/.img-data/lakehouse:/lakehouse
+    depends_on:
+      - spark-master
+
+  spark-master:
+    build:
+      context: ./spark
+    hostname: spark-master
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    environment:
+      - SPARK_MODE=master
+      - SPARK_MASTER_HOST=spark-master
+    volumes:
+      - ~/.img-data/lakehouse:/lakehouse
+
+  spark-worker:
+    build:
+      context: ./spark
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_WORKER_CORES=2
+    depends_on:
+      - spark-master
+    volumes:
+      - ~/.img-data/lakehouse:/lakehouse
+
+  jupyter:
+    build: ./notebooks
+    ports:
+      - "8888:8888"
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - JUPYTER_TOKEN=
+      - TODO_SPARK_MASTER=spark://spark-master:7077
+      - TODO_DATA_PATH=/lakehouse/todos
+    volumes:
+      - ~/.img-data/lakehouse:/lakehouse
+    depends_on:
+      - spark-master
+
+networks:
+  default:
+    name: lakehouse-net

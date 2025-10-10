@@ -1,0 +1,12 @@
+fastapi==0.109.2
+uvicorn[standard]==0.27.0.post1
+pydantic-settings==2.1.0
+pyspark==3.5.1
+python-dotenv==1.0.1
+jsonschema==4.21.1
+pytest==8.0.0
+pytest-cov==4.1.0
+httpx==0.26.0
+flake8==7.0.0
+black==24.1.1
+mypy==1.8.0
