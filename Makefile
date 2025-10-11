@@ -32,3 +32,7 @@ lint: ## Run formatting and linting locally without docker
 format: ## Format source code
 	python -m black api/app
 	npm --prefix frontend run format
+
+clean-data: ## Remove persisted lakehouse data (todos and customers)
+	docker-compose down
+	rm -rf ~/.img-data/lakehouse/todos ~/.img-data/lakehouse/customers
