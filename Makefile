@@ -14,7 +14,7 @@ build: ## Build all containers
 
 seed: ## Generate synthetic customer profiles inside the API service
 	docker-compose up -d spark-master spark-worker
-	docker-compose run --rm -e CUSTOMER_SPARK_MASTER=local[*] api python -m app.seed
+	docker-compose run --rm -e APP_SPARK_MASTER=local[*] api python -m app.seed
 
 test: ## Run API and frontend unit tests with coverage and linting
 	docker-compose run --rm api bash -c "pytest --cov=app && black --check app && flake8 app && mypy app"

@@ -9,7 +9,7 @@ from uuid import uuid4
 from jsonschema import Draft7Validator
 
 from .config import get_settings
-from .main import load_schema, resolve_storage_backend
+from .main import load_customer_schema, resolve_customer_storage
 from .models import Customer
 
 
@@ -110,9 +110,9 @@ def _random_customer(index: int) -> Customer:
 
 def seed_customers(count: int) -> None:
     settings = get_settings()
-    schema = load_schema(settings)
+    schema = load_customer_schema(settings)
     validator = Draft7Validator(schema)
-    storage = resolve_storage_backend(settings)
+    storage = resolve_customer_storage(settings)
 
     customers = (_random_customer(idx) for idx in range(count))
     for customer in customers:

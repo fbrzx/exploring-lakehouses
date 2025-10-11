@@ -37,6 +37,7 @@ Provide a modular, containerized foundation for data-centric applications that e
 - Exposes feature modules (e.g., TODO, Customer) via REST and GraphQL.
 - Validates payloads against JSON Schema using `Draft7Validator`.
 - Configuration via Pydantic `BaseSettings`, `.env`, and environment overrides.
+- Environment variables use the `APP_` prefix (e.g., `APP_SPARK_MASTER`, `APP_TODO_DATA_PATH`, `APP_CUSTOMER_DATA_PATH`) alongside feature-specific overrides such as `TODO_STORAGE_BACKEND`.
 - Testing: Pytest + coverage + linting (`black`, `flake8`, `mypy`).
 
 ### Spark Cluster

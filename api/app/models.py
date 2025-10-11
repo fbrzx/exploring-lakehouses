@@ -3,7 +3,33 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, EmailStr, constr, model_validator
+from pydantic import BaseModel, EmailStr, Field, constr, model_validator
+
+
+class TodoBase(BaseModel):
+    title: str = Field(..., min_length=1)
+    completed: bool = False
+
+
+class TodoCreate(TodoBase):
+    pass
+
+
+class TodoUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1)
+    completed: Optional[bool] = None
+
+    def model_post_init(self, __context: object) -> None:
+        if self.title is None and self.completed is None:
+            raise ValueError("At least one field must be provided for update")
+
+
+class Todo(TodoBase):
+    id: str
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = {"json_encoders": {datetime: lambda value: value.isoformat()}}
 
 Name = constr(min_length=1, max_length=50)
 PhoneNumber = constr(pattern=r"^\+?[0-9\-\s]{7,20}$")

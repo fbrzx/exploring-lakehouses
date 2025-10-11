@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   frontend:
     build: ./frontend
@@ -21,9 +19,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      CUSTOMER_APP_NAME: exploring-lakehouses-api
-      CUSTOMER_SPARK_MASTER: spark://spark-master:7077
-      CUSTOMER_DATA_PATH: /lakehouse/customers
+      APP_APP_NAME: exploring-lakehouses-api
+      APP_SPARK_MASTER: spark://spark-master:7077
+      APP_TODO_DATA_PATH: /lakehouse/todos
+      APP_CUSTOMER_DATA_PATH: /lakehouse/customers
     volumes:
       - ~/.img-data/lakehouse:/lakehouse
     depends_on:
@@ -45,6 +44,8 @@ services:
   spark-worker:
     build:
       context: ./spark
+    ports:
+      - "8081:8081"
     environment:
       - SPARK_MODE=worker
       - SPARK_MASTER_URL=spark://spark-master:7077
@@ -62,8 +63,10 @@ services:
     environment:
       - JUPYTER_ENABLE_LAB=yes
       - JUPYTER_TOKEN=
-      - CUSTOMER_SPARK_MASTER=spark://spark-master:7077
-      - CUSTOMER_DATA_PATH=/lakehouse/customers
+      - APP_SPARK_MASTER=spark://spark-master:7077
+      - APP_CUSTOMER_DATA_PATH=/lakehouse/customers
+      - APP_TODO_DATA_PATH=/lakehouse/todos
+      - JUPYTER_TOKEN=<your_secret>
     volumes:
       - ~/.img-data/lakehouse:/lakehouse
     depends_on:

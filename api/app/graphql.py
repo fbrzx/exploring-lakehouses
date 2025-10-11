@@ -13,7 +13,28 @@ from strawberry.exceptions import GraphQLError
 from strawberry.fastapi import GraphQLRouter
 from strawberry.types import Info
 
-from .models import Customer, CustomerCreate, CustomerUpdate
+from .models import (
+    Customer,
+    CustomerCreate,
+    CustomerUpdate,
+    Todo,
+    TodoCreate,
+    TodoUpdate,
+)
+
+
+class TodoStorageProtocol(Protocol):
+    def list_todos(self) -> List[Todo]:
+        ...
+
+    def get_todo(self, todo_id: str) -> Optional[Todo]:
+        ...
+
+    def upsert_todo(self, todo: Todo) -> Todo:
+        ...
+
+    def delete_todo(self, todo_id: str) -> bool:
+        ...
 
 
 class CustomerStorageProtocol(Protocol):
@@ -32,8 +53,69 @@ class CustomerStorageProtocol(Protocol):
 
 @dataclass
 class GraphQLContext:
-    storage: CustomerStorageProtocol
-    validator: Draft7Validator
+    todo_storage: TodoStorageProtocol
+    customer_storage: CustomerStorageProtocol
+    todo_validator: Draft7Validator
+    customer_validator: Draft7Validator
+
+
+# ------------------------------------------------------------------------------
+# TODO types
+
+
+@strawberry.type
+class TodoType:
+    id: str
+    title: str
+    completed: bool
+    created_at: datetime
+    updated_at: Optional[datetime]
+
+
+@strawberry.input
+class TodoCreateInput:
+    title: str
+    completed: bool = False
+
+
+@strawberry.input
+class TodoUpdateInput:
+    title: Optional[str] = None
+    completed: Optional[bool] = None
+
+
+def _todo_to_graphql(todo: Todo) -> TodoType:
+    return TodoType(
+        id=todo.id,
+        title=todo.title,
+        completed=todo.completed,
+        created_at=todo.created_at,
+        updated_at=todo.updated_at,
+    )
+
+
+def _todo_create_payload(input_data: TodoCreateInput) -> Dict[str, Any]:
+    data = {"title": input_data.title, "completed": input_data.completed}
+    if not data["title"]:
+        raise GraphQLError("Field 'title' is required")
+    return data
+
+
+def _todo_update_payload(input_data: TodoUpdateInput) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {}
+    if input_data.title is not None:
+        if len(input_data.title) == 0:
+            raise GraphQLError("Field 'title' must not be empty")
+        payload["title"] = input_data.title
+    if input_data.completed is not None:
+        payload["completed"] = input_data.completed
+    if not payload:
+        raise GraphQLError("At least one field must be provided")
+    return payload
+
+
+# ------------------------------------------------------------------------------
+# Customer types
 
 
 @strawberry.enum
@@ -284,10 +366,7 @@ def _security_question_to_type(data: Dict[str, Any]) -> SecurityQuestionType:
 
 
 def _metadata_to_type(metadata: Dict[str, Optional[str]]) -> List[KeyValueType]:
-    return [
-        KeyValueType(key=key, value=value)
-        for key, value in metadata.items()
-    ]
+    return [KeyValueType(key=key, value=value) for key, value in metadata.items()]
 
 
 def _customer_to_graphql(customer: Customer) -> CustomerType:
@@ -325,7 +404,7 @@ def _customer_to_graphql(customer: Customer) -> CustomerType:
     )
 
 
-def _create_payload_from_input(input_data: CustomerCreateInput) -> Dict[str, Any]:
+def _customer_create_payload(input_data: CustomerCreateInput) -> Dict[str, Any]:
     raw = _convert_dataclass(input_data)
     if not raw.get("addresses"):
         raise GraphQLError("At least one address must be provided")
@@ -334,38 +413,55 @@ def _create_payload_from_input(input_data: CustomerCreateInput) -> Dict[str, Any
     return raw
 
 
-def _update_payload_from_input(input_data: CustomerUpdateInput) -> Dict[str, Any]:
+def _customer_update_payload(input_data: CustomerUpdateInput) -> Dict[str, Any]:
     raw = _convert_dataclass(input_data)
     cleaned = _strip_none(raw)
     if "metadata" in cleaned:
         metadata_items = cleaned.get("metadata") or []
         cleaned["metadata"] = {item["key"]: item.get("value") for item in metadata_items}
     if not cleaned:
-        raise GraphQLError("At least one field must be provided for update")
+        raise GraphQLError("At least one field must be provided")
     return cleaned
 
 
 def create_graphql_router(
     *,
-    schema: Dict[str, Any],
-    storage_getter: Callable[[Request], CustomerStorageProtocol],
-    validator_getter: Callable[[Request], Draft7Validator],
+    todo_storage_getter: Callable[[Request], TodoStorageProtocol],
+    customer_storage_getter: Callable[[Request], CustomerStorageProtocol],
+    todo_validator_getter: Callable[[Request], Draft7Validator],
+    customer_validator_getter: Callable[[Request], Draft7Validator],
 ) -> GraphQLRouter:
-    _ = schema  # Schema still validated via validator
-
     def _context_getter(request: Request) -> GraphQLContext:
         return GraphQLContext(
-            storage=storage_getter(request),
-            validator=validator_getter(request),
+            todo_storage=todo_storage_getter(request),
+            customer_storage=customer_storage_getter(request),
+            todo_validator=todo_validator_getter(request),
+            customer_validator=customer_validator_getter(request),
         )
 
     @strawberry.type
     class Query:
         @strawberry.field
+        def todos(self, info: Info[GraphQLContext, Any]) -> List[TodoType]:
+            storage = info.context.todo_storage
+            return [_todo_to_graphql(todo) for todo in storage.list_todos()]
+
+        @strawberry.field
+        def todo(
+            self,
+            info: Info[GraphQLContext, Any],
+            id: str,
+        ) -> Optional[TodoType]:
+            storage = info.context.todo_storage
+            todo_item = storage.get_todo(id)
+            if not todo_item:
+                return None
+            return _todo_to_graphql(todo_item)
+
+        @strawberry.field
         def customers(self, info: Info[GraphQLContext, Any]) -> List[CustomerType]:
-            storage = info.context.storage
-            customers = storage.list_customers()
-            return [_customer_to_graphql(customer) for customer in customers]
+            storage = info.context.customer_storage
+            return [_customer_to_graphql(customer) for customer in storage.list_customers()]
 
         @strawberry.field
         def customer(
@@ -373,7 +469,7 @@ def create_graphql_router(
             info: Info[GraphQLContext, Any],
             id: str,
         ) -> Optional[CustomerType]:
-            storage = info.context.storage
+            storage = info.context.customer_storage
             customer = storage.get_customer(id)
             if not customer:
                 return None
@@ -382,15 +478,64 @@ def create_graphql_router(
     @strawberry.type
     class Mutation:
         @strawberry.mutation
+        def create_todo(
+            self,
+            info: Info[GraphQLContext, Any],
+            input: TodoCreateInput,
+        ) -> TodoType:
+            storage = info.context.todo_storage
+            validator = info.context.todo_validator
+
+            payload = _todo_create_payload(input)
+            todo = Todo(
+                id=str(uuid4()),
+                title=payload["title"],
+                completed=payload.get("completed", False),
+                created_at=datetime.utcnow(),
+            )
+            validator.validate(todo.model_dump(mode="json", exclude_none=True))
+            storage.upsert_todo(todo)
+            return _todo_to_graphql(todo)
+
+        @strawberry.mutation
+        def update_todo(
+            self,
+            info: Info[GraphQLContext, Any],
+            id: str,
+            input: TodoUpdateInput,
+        ) -> TodoType:
+            storage = info.context.todo_storage
+            validator = info.context.todo_validator
+
+            existing = storage.get_todo(id)
+            if not existing:
+                raise GraphQLError("Todo not found")
+
+            payload = _todo_update_payload(input)
+            updated = existing.model_copy(update=payload)
+            updated.updated_at = datetime.utcnow()
+            validator.validate(updated.model_dump(mode="json", exclude_none=True))
+            storage.upsert_todo(updated)
+            return _todo_to_graphql(updated)
+
+        @strawberry.mutation
+        def delete_todo(self, info: Info[GraphQLContext, Any], id: str) -> bool:
+            storage = info.context.todo_storage
+            deleted = storage.delete_todo(id)
+            if not deleted:
+                raise GraphQLError("Todo not found")
+            return True
+
+        @strawberry.mutation
         def create_customer(
             self,
             info: Info[GraphQLContext, Any],
             input: CustomerCreateInput,
         ) -> CustomerType:
-            storage = info.context.storage
-            validator = info.context.validator
+            storage = info.context.customer_storage
+            validator = info.context.customer_validator
 
-            payload = _create_payload_from_input(input)
+            payload = _customer_create_payload(input)
             validated = CustomerCreate.model_validate(payload)
             now = datetime.utcnow()
             customer = Customer.model_validate(
@@ -412,14 +557,14 @@ def create_graphql_router(
             id: str,
             input: CustomerUpdateInput,
         ) -> CustomerType:
-            storage = info.context.storage
-            validator = info.context.validator
+            storage = info.context.customer_storage
+            validator = info.context.customer_validator
 
             existing = storage.get_customer(id)
             if not existing:
                 raise GraphQLError("Customer not found")
 
-            payload = _update_payload_from_input(input)
+            payload = _customer_update_payload(input)
             validated = CustomerUpdate.model_validate(payload)
             updated = existing.model_copy(
                 update=validated.model_dump(mode="python", exclude_unset=True)
@@ -431,7 +576,7 @@ def create_graphql_router(
 
         @strawberry.mutation
         def delete_customer(self, info: Info[GraphQLContext, Any], id: str) -> bool:
-            storage = info.context.storage
+            storage = info.context.customer_storage
             deleted = storage.delete_customer(id)
             if not deleted:
                 raise GraphQLError("Customer not found")
