@@ -1,5 +1,11 @@
 import axios from 'axios';
-import { Todo, TodoInput, TodoJsonSchema, TodoUpdateInput } from './types';
+import {
+  Customer,
+  Todo,
+  TodoInput,
+  TodoJsonSchema,
+  TodoUpdateInput,
+} from './types';
 
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
@@ -27,4 +33,14 @@ export const updateTodo = async (id: string, payload: TodoUpdateInput): Promise<
 
 export const deleteTodo = async (id: string): Promise<void> => {
   await client.delete(`/todos/${id}`);
+};
+
+export const fetchCustomers = async (): Promise<Customer[]> => {
+  const { data } = await client.get<Customer[]>('/customers');
+  return data;
+};
+
+export const fetchCustomer = async (id: string): Promise<Customer> => {
+  const { data } = await client.get<Customer>(`/customers/${id}`);
+  return data;
 };
