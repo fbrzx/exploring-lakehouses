@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Iterator, Tuple
+from typing import Iterator, Optional, Tuple
 
 import pytest
 from fastapi.testclient import TestClient
@@ -127,3 +127,87 @@ def test_crud_lifecycle(client_with_storage: Tuple[TestClient, InMemoryTodoStora
 
     missing = client.get(f"/todos/{todo_id}")
     assert missing.status_code == 404
+
+
+def _graphql(client: TestClient, query: str, variables: Optional[dict] = None) -> dict:
+    response = client.post("/graphql", json={"query": query, "variables": variables})
+    assert response.status_code == 200
+    payload = response.json()
+    assert "errors" not in payload
+    return payload["data"]
+
+
+def test_graphql_todo_listing(
+    client_with_storage: Tuple[TestClient, InMemoryTodoStorage]
+) -> None:
+    client, storage = client_with_storage
+    storage.load(
+        [
+            Todo(
+                id="1",
+                title="GraphQL Existing",
+                completed=False,
+                created_at=datetime(2024, 1, 1, 0, 0, 0),
+                updated_at=None,
+            )
+        ]
+    )
+
+    data = _graphql(client, "{ todos { id title completed } }")
+    todos = data["todos"]
+    assert len(todos) == 1
+    assert todos[0]["title"] == "GraphQL Existing"
+
+
+def test_graphql_create_mutation(
+    client_with_storage: Tuple[TestClient, InMemoryTodoStorage]
+) -> None:
+    client, storage = client_with_storage
+
+    mutation = """
+    mutation CreateTodo($input: TodoCreateInput!) {
+        createTodo(input: $input) {
+            id
+            title
+            completed
+        }
+    }
+    """
+
+    data = _graphql(client, mutation, {"input": {"title": "GraphQL"}})
+    created = data["createTodo"]
+    assert created["title"] == "GraphQL"
+    assert created["completed"] is False
+    assert storage.get_todo(created["id"]) is not None
+
+
+def test_graphql_update_mutation(
+    client_with_storage: Tuple[TestClient, InMemoryTodoStorage]
+) -> None:
+    client, storage = client_with_storage
+    storage.load(
+        [
+            Todo(
+                id="42",
+                title="Needs Update",
+                completed=False,
+                created_at=datetime(2024, 1, 1, 0, 0, 0),
+                updated_at=None,
+            )
+        ]
+    )
+
+    mutation = """
+    mutation UpdateTodo($id: String!, $input: TodoUpdateInput!) {
+        updateTodo(id: $id, input: $input) {
+            id
+            completed
+            updatedAt
+        }
+    }
+    """
+
+    data = _graphql(client, mutation, {"id": "42", "input": {"completed": True}})
+    updated = data["updateTodo"]
+    assert updated["completed"] is True
+    assert updated["updatedAt"] is not None
