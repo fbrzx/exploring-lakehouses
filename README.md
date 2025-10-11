@@ -37,6 +37,7 @@ For a deeper architecture tour (including configuration standards, testing expec
 3. **Launch the stack**
 
    ```bash
+   make build     # (optional) pre-build all service images
    make up        # builds as needed and starts API, Spark, frontend, notebooks
    make logs      # tail combined service logs
    ```
@@ -56,8 +57,10 @@ For a deeper architecture tour (including configuration standards, testing expec
 6. **Run tests & linting**
 
    ```bash
-   make test      # API pytest + linting, frontend vitest suite
-   make lint      # local lint pass (black, flake8, mypy, eslint)
+   make test      # API pytest + coverage + lint checks, frontend vitest (dockerised with rebuild)
+   make lint      # dockerised lint pass (black, flake8, mypy, eslint)
+   make format    # apply black + frontend formatting inside containers
+   docker-compose run --rm frontend npm test  # run frontend unit tests locally if desired
    ```
 
 7. **Tear down & cleanup**

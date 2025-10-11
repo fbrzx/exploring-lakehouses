@@ -16,22 +16,20 @@ seed: ## Generate synthetic customer profiles inside the API service
 	docker-compose up -d spark-master spark-worker
 	docker-compose run --rm -e APP_SPARK_MASTER=local[*] api python -m app.seed
 
-test: ## Run API and frontend unit tests with coverage and linting
-	docker-compose run --rm api bash -c "pytest --cov=app && black --check app && flake8 app && mypy app"
-	docker-compose run --rm frontend npm run test:ci
+test: ## Run API and frontend unit tests with coverage and linting (dockerised)
+	docker-compose run --rm --build api bash -c "pytest --cov=app && black --check app && flake8 app && mypy app"
+	docker-compose run --rm --build frontend npm run test:ci
 
 logs: ## Tail compose logs
 	docker-compose logs -f
 
-lint: ## Run formatting and linting locally without docker
-	python -m black api/app
-	python -m flake8 api/app
-	python -m mypy api/app
-	npm --prefix frontend run lint
+lint: ## Run formatting and linting in containers
+	docker-compose run --rm --build api bash -c "black --check app && flake8 app && mypy app"
+	docker-compose run --rm --build frontend npm run lint
 
-format: ## Format source code
-	python -m black api/app
-	npm --prefix frontend run format
+format: ## Format source code (dockerised)
+	docker-compose run --rm --build api bash -c "black app"
+	docker-compose run --rm --build frontend npm run format
 
 clean-data: ## Remove persisted lakehouse data (todos and customers)
 	docker-compose down

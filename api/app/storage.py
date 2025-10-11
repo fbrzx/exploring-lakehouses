@@ -23,7 +23,9 @@ except ImportError:  # pragma: no cover - Spark not available outside docker
     def col(name: str) -> str:  # type: ignore[misc]
         raise RuntimeError("pyspark must be installed to use Spark-backed storage")
 
-    BooleanType = StringType = StructField = StructType = TimestampType = object  # type: ignore[assignment]
+    BooleanType = StringType = StructField = StructType = TimestampType = (
+        object  # type: ignore[assignment]
+    )
 
 from .models import Customer, Todo
 

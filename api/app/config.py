@@ -21,7 +21,11 @@ def _default_allowed_origins() -> List[str]:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="APP_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="APP_",
+        extra="ignore",
+    )
 
     app_name: str = "Lakehouse API"
     spark_master: str = "local[*]"

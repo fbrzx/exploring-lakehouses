@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
 from jsonschema import Draft7Validator
 
 from .config import Settings, get_settings
@@ -28,6 +29,10 @@ from .storage import (
     SparkCustomerStorage,
     SparkTodoStorage,
 )
+
+TodoStorageType = SparkTodoStorage | InMemoryTodoStorage
+CustomerStorageType = SparkCustomerStorage | InMemoryCustomerStorage
+
 
 
 app = FastAPI(title="Lakehouse API")
@@ -61,10 +66,14 @@ def _normalise_backend(value: str | None) -> str:
     return (value or "").strip().lower()
 
 
-def resolve_todo_storage(settings: Settings | None = None) -> SparkTodoStorage | InMemoryTodoStorage:
+def resolve_todo_storage(
+    settings: Settings | None = None,
+) -> TodoStorageType:
     active = settings or get_settings()
     env_override = _normalise_backend(os.environ.get("TODO_STORAGE_BACKEND"))
-    backend = env_override or _normalise_backend(active.todo_storage_backend) or "spark"
+    backend = (
+        env_override or _normalise_backend(active.todo_storage_backend) or "spark"
+    )
     if backend == "memory":
         return InMemoryTodoStorage()
     return SparkTodoStorage(active.spark_master, active.resolved_todo_data_path)
@@ -72,10 +81,12 @@ def resolve_todo_storage(settings: Settings | None = None) -> SparkTodoStorage |
 
 def resolve_customer_storage(
     settings: Settings | None = None,
-) -> SparkCustomerStorage | InMemoryCustomerStorage:
+) -> CustomerStorageType:
     active = settings or get_settings()
     env_override = _normalise_backend(os.environ.get("CUSTOMER_STORAGE_BACKEND"))
-    backend = env_override or _normalise_backend(active.customer_storage_backend) or "spark"
+    backend = (
+        env_override or _normalise_backend(active.customer_storage_backend) or "spark"
+    )
     if backend == "memory":
         return InMemoryCustomerStorage()
     return SparkCustomerStorage(active.spark_master, active.resolved_customer_data_path)
@@ -83,13 +94,13 @@ def resolve_customer_storage(
 
 def get_todo_storage(
     settings: Settings = Depends(get_settings),
-) -> SparkTodoStorage | InMemoryTodoStorage:
+) -> TodoStorageType:
     return resolve_todo_storage(settings)
 
 
 def get_customer_storage(
     settings: Settings = Depends(get_settings),
-) -> SparkCustomerStorage | InMemoryCustomerStorage:
+) -> CustomerStorageType:
     return resolve_customer_storage(settings)
 
 
@@ -101,7 +112,9 @@ def get_customer_schema(settings: Settings = Depends(get_settings)) -> Dict[str,
     return load_customer_schema(settings)
 
 
-def get_todo_validator(schema: Dict[str, Any] = Depends(get_todo_schema)) -> Draft7Validator:
+def get_todo_validator(
+    schema: Dict[str, Any] = Depends(get_todo_schema),
+) -> Draft7Validator:
     return Draft7Validator(schema)
 
 
@@ -120,7 +133,9 @@ def _resolve_dependency_from_request(
     return fallback()
 
 
-def _resolve_todo_storage_from_request(request: Request) -> SparkTodoStorage | InMemoryTodoStorage:
+def _resolve_todo_storage_from_request(
+    request: Request,
+) -> TodoStorageType:
     return _resolve_dependency_from_request(
         request, get_todo_storage, resolve_todo_storage
     )
@@ -128,7 +143,7 @@ def _resolve_todo_storage_from_request(request: Request) -> SparkTodoStorage | I
 
 def _resolve_customer_storage_from_request(
     request: Request,
-) -> SparkCustomerStorage | InMemoryCustomerStorage:
+) -> CustomerStorageType:
     return _resolve_dependency_from_request(
         request, get_customer_storage, resolve_customer_storage
     )
@@ -160,9 +175,13 @@ _CUSTOMER_SCHEMA = load_customer_schema()
 graphql_router = create_graphql_router(
     todo_storage_getter=_resolve_todo_storage_from_request,
     customer_storage_getter=_resolve_customer_storage_from_request,
-    todo_validator_getter=partial(_resolve_todo_validator_from_request, schema=_TODO_SCHEMA),
+    todo_validator_getter=partial(
+        _resolve_todo_validator_from_request,
+        schema=_TODO_SCHEMA,
+    ),
     customer_validator_getter=partial(
-        _resolve_customer_validator_from_request, schema=_CUSTOMER_SCHEMA
+        _resolve_customer_validator_from_request,
+        schema=_CUSTOMER_SCHEMA,
     ),
 )
 app.include_router(graphql_router, prefix="/graphql")
@@ -172,13 +191,15 @@ app.include_router(graphql_router, prefix="/graphql")
 
 
 @app.get("/schemas/todo", response_model=Dict[str, Any])
-async def todo_schema(schema: Dict[str, Any] = Depends(get_todo_schema)) -> Dict[str, Any]:
+async def todo_schema(
+    schema: Dict[str, Any] = Depends(get_todo_schema),
+) -> Dict[str, Any]:
     return schema
 
 
 @app.get("/todos", response_model=List[Todo])
 async def list_todos(
-    storage: SparkTodoStorage | InMemoryTodoStorage = Depends(get_todo_storage),
+    storage: TodoStorageType = Depends(get_todo_storage),
 ) -> List[Todo]:
     return storage.list_todos()
 
@@ -186,7 +207,7 @@ async def list_todos(
 @app.post("/todos", response_model=Todo, status_code=201)
 async def create_todo(
     payload: TodoCreate,
-    storage: SparkTodoStorage | InMemoryTodoStorage = Depends(get_todo_storage),
+    storage: TodoStorageType = Depends(get_todo_storage),
     validator: Draft7Validator = Depends(get_todo_validator),
 ) -> Todo:
     todo = Todo(
@@ -203,7 +224,7 @@ async def create_todo(
 @app.get("/todos/{todo_id}", response_model=Todo)
 async def get_todo(
     todo_id: str,
-    storage: SparkTodoStorage | InMemoryTodoStorage = Depends(get_todo_storage),
+    storage: TodoStorageType = Depends(get_todo_storage),
 ) -> Todo:
     todo = storage.get_todo(todo_id)
     if not todo:
@@ -215,7 +236,7 @@ async def get_todo(
 async def update_todo(
     todo_id: str,
     payload: TodoUpdate,
-    storage: SparkTodoStorage | InMemoryTodoStorage = Depends(get_todo_storage),
+    storage: TodoStorageType = Depends(get_todo_storage),
     validator: Draft7Validator = Depends(get_todo_validator),
 ) -> Todo:
     existing = storage.get_todo(todo_id)
@@ -232,7 +253,7 @@ async def update_todo(
 @app.delete("/todos/{todo_id}", status_code=204, response_class=Response)
 async def delete_todo(
     todo_id: str,
-    storage: SparkTodoStorage | InMemoryTodoStorage = Depends(get_todo_storage),
+    storage: TodoStorageType = Depends(get_todo_storage),
 ) -> Response:
     deleted = storage.delete_todo(todo_id)
     if not deleted:
@@ -252,7 +273,7 @@ async def customer_schema(
 
 @app.get("/customers", response_model=List[Customer])
 async def list_customers(
-    storage: SparkCustomerStorage | InMemoryCustomerStorage = Depends(get_customer_storage),
+    storage: CustomerStorageType = Depends(get_customer_storage),
 ) -> List[Customer]:
     return storage.list_customers()
 
@@ -260,7 +281,7 @@ async def list_customers(
 @app.post("/customers", response_model=Customer, status_code=201)
 async def create_customer(
     payload: CustomerCreate,
-    storage: SparkCustomerStorage | InMemoryCustomerStorage = Depends(get_customer_storage),
+    storage: CustomerStorageType = Depends(get_customer_storage),
     validator: Draft7Validator = Depends(get_customer_validator),
 ) -> Customer:
     base_payload = payload.model_dump(mode="json", exclude_none=True)
@@ -279,7 +300,7 @@ async def create_customer(
 @app.get("/customers/{customer_id}", response_model=Customer)
 async def get_customer(
     customer_id: str,
-    storage: SparkCustomerStorage | InMemoryCustomerStorage = Depends(get_customer_storage),
+    storage: CustomerStorageType = Depends(get_customer_storage),
 ) -> Customer:
     customer = storage.get_customer(customer_id)
     if not customer:
@@ -291,7 +312,7 @@ async def get_customer(
 async def update_customer(
     customer_id: str,
     payload: CustomerUpdate,
-    storage: SparkCustomerStorage | InMemoryCustomerStorage = Depends(get_customer_storage),
+    storage: CustomerStorageType = Depends(get_customer_storage),
     validator: Draft7Validator = Depends(get_customer_validator),
 ) -> Customer:
     existing = storage.get_customer(customer_id)
@@ -309,7 +330,7 @@ async def update_customer(
 @app.delete("/customers/{customer_id}", status_code=204, response_class=Response)
 async def delete_customer(
     customer_id: str,
-    storage: SparkCustomerStorage | InMemoryCustomerStorage = Depends(get_customer_storage),
+    storage: CustomerStorageType = Depends(get_customer_storage),
 ) -> Response:
     deleted = storage.delete_customer(customer_id)
     if not deleted:
@@ -326,3 +347,119 @@ def get_in_memory_todo_storage() -> InMemoryTodoStorage:
 
 def get_in_memory_customer_storage() -> InMemoryCustomerStorage:
     return InMemoryCustomerStorage()
+
+
+def _update_openapi_with_graphql_examples(schema: Dict[str, Any]) -> None:
+    graphql_example_request = {
+        "query": (
+            "query SampleData {\n"
+            "  todos {\n"
+            "    id\n"
+            "    title\n"
+            "    completed\n"
+            "  }\n"
+            "  customers {\n"
+            "    id\n"
+            "    email\n"
+            "    firstName\n"
+            "    lastName\n"
+            "    status\n"
+            "  }\n"
+            "}"
+        ),
+        "operationName": "SampleData",
+    }
+    graphql_example_response = {
+        "data": {
+            "todos": [
+                {
+                    "id": "todo-123",
+                    "title": "Publish release notes",
+                    "completed": False,
+                },
+                {
+                    "id": "todo-456",
+                    "title": "Back up warehouse",
+                    "completed": True,
+                },
+            ],
+            "customers": [
+                {
+                    "id": "cust-001",
+                    "email": "alexa@example.com",
+                    "firstName": "Alexa",
+                    "lastName": "Rivera",
+                    "status": "active",
+                }
+            ],
+        }
+    }
+
+    graphql_post = {
+        "summary": "Execute GraphQL queries and mutations",
+        "description": (
+            "Send GraphQL operations to the Lakehouse API. "
+            "The example fetches todos and customers."
+        ),
+        "tags": ["GraphQL"],
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                            "properties": {
+                                "query": {"type": "string"},
+                                "operationName": {"type": "string"},
+                                "variables": {
+                                    "type": "object",
+                                    "additionalProperties": True,
+                                },
+                        },
+                        "required": ["query"],
+                    },
+                    "example": graphql_example_request,
+                }
+            },
+        },
+        "responses": {
+            "200": {
+                "description": "GraphQL execution result",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {"type": "object"},
+                                "errors": {
+                                    "type": "array",
+                                    "items": {"type": "object"},
+                                },
+                            },
+                        },
+                        "example": graphql_example_response,
+                    }
+                },
+            }
+        },
+    }
+
+    path_item = schema["paths"].setdefault("/graphql", {})
+    path_item["post"] = {**path_item.get("post", {}), **graphql_post}
+
+
+def custom_openapi_schema() -> Dict[str, Any]:
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    app.openapi_schema = get_openapi(
+        title=app.title,
+        version=getattr(app, "version", "1.0.0"),
+        description=app.description,
+        routes=app.routes,
+    )
+    _update_openapi_with_graphql_examples(app.openapi_schema)
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi_schema

@@ -11,6 +11,7 @@ from fastapi import Request
 from jsonschema import Draft7Validator
 from strawberry.exceptions import GraphQLError
 from strawberry.fastapi import GraphQLRouter
+from strawberry.fastapi.context import BaseContext
 from strawberry.types import Info
 
 from .models import (
@@ -52,7 +53,7 @@ class CustomerStorageProtocol(Protocol):
 
 
 @dataclass
-class GraphQLContext:
+class GraphQLContext(BaseContext):
     todo_storage: TodoStorageProtocol
     customer_storage: CustomerStorageProtocol
     todo_validator: Draft7Validator
@@ -118,29 +119,6 @@ def _todo_update_payload(input_data: TodoUpdateInput) -> Dict[str, Any]:
 # Customer types
 
 
-@strawberry.enum
-class AddressLabel(Enum):
-    SHIPPING = "shipping"
-    BILLING = "billing"
-    OTHER = "other"
-
-
-@strawberry.enum
-class LoyaltyTier(Enum):
-    BRONZE = "bronze"
-    SILVER = "silver"
-    GOLD = "gold"
-    PLATINUM = "platinum"
-
-
-@strawberry.enum
-class CustomerStatus(Enum):
-    PENDING = "pending"
-    ACTIVE = "active"
-    SUSPENDED = "suspended"
-    CLOSED = "closed"
-
-
 @strawberry.type
 class MarketingPreferencesType:
     email: bool
@@ -161,7 +139,7 @@ class MarketingPreferencesInput:
 
 @strawberry.type
 class AddressType:
-    label: AddressLabel
+    label: str
     street_line1: str
     street_line2: Optional[str]
     city: str
@@ -173,7 +151,7 @@ class AddressType:
 
 @strawberry.input
 class AddressInput:
-    label: AddressLabel = AddressLabel.SHIPPING
+    label: str = "shipping"
     street_line1: str
     street_line2: Optional[str] = None
     city: str
@@ -235,7 +213,7 @@ class CustomerType:
     account_security: AccountSecurityType
     marketing_preferences: MarketingPreferencesType
     addresses: List[AddressType]
-    loyalty_tier: LoyaltyTier
+    loyalty_tier: str
     tags: List[str]
     referred_by: Optional[str]
     security_questions: List[SecurityQuestionType]
@@ -244,7 +222,7 @@ class CustomerType:
     accepted_terms: bool
     terms_version: str
     metadata: List[KeyValueType]
-    status: CustomerStatus
+    status: str
     created_at: datetime
     updated_at: Optional[datetime]
     verified_at: Optional[datetime]
@@ -263,15 +241,17 @@ class CustomerCreateInput:
         default_factory=MarketingPreferencesInput
     )
     addresses: List[AddressInput] = field(default_factory=list)
-    loyalty_tier: LoyaltyTier = LoyaltyTier.BRONZE
-    tags: List[str] = field(default_factory=list)
+    loyalty_tier: str = "bronze"
+    tags: List[str] = strawberry.field(default_factory=list)
     referred_by: Optional[str] = None
-    security_questions: List[SecurityQuestionInput] = field(default_factory=list)
+    security_questions: Optional[List[SecurityQuestionInput]] = strawberry.field(
+        default_factory=list,
+    )
     newsletter_opt_in: bool = True
     allow_third_party_offers: bool = False
     accepted_terms: bool = True
     terms_version: str = "2024-01"
-    metadata: List[KeyValueInput] = field(default_factory=list)
+    metadata: List[KeyValueInput] = strawberry.field(default_factory=list)
 
 
 @strawberry.input
@@ -285,14 +265,14 @@ class CustomerUpdateInput:
     account_security: Optional[AccountSecurityInput] = None
     marketing_preferences: Optional[MarketingPreferencesInput] = None
     addresses: Optional[List[AddressInput]] = None
-    loyalty_tier: Optional[LoyaltyTier] = None
+    loyalty_tier: Optional[str] = None
     tags: Optional[List[str]] = None
     referred_by: Optional[str] = None
     security_questions: Optional[List[SecurityQuestionInput]] = None
     newsletter_opt_in: Optional[bool] = None
     allow_third_party_offers: Optional[bool] = None
     metadata: Optional[List[KeyValueInput]] = None
-    status: Optional[CustomerStatus] = None
+    status: Optional[str] = None
     verified_at: Optional[datetime] = None
     accepted_terms: Optional[bool] = None
     terms_version: Optional[str] = None
@@ -347,7 +327,7 @@ def _marketing_preferences_to_type(data: Dict[str, Any]) -> MarketingPreferences
 
 def _address_to_type(data: Dict[str, Any]) -> AddressType:
     return AddressType(
-        label=AddressLabel(data["label"]),
+        label=data["label"],
         street_line1=data["street_line1"],
         street_line2=data.get("street_line2"),
         city=data["city"],
@@ -384,7 +364,7 @@ def _customer_to_graphql(customer: Customer) -> CustomerType:
             payload["marketing_preferences"]
         ),
         addresses=[_address_to_type(address) for address in payload["addresses"]],
-        loyalty_tier=LoyaltyTier(payload["loyalty_tier"]),
+        loyalty_tier=payload["loyalty_tier"],
         tags=list(payload.get("tags", [])),
         referred_by=payload.get("referred_by"),
         security_questions=[
@@ -397,7 +377,7 @@ def _customer_to_graphql(customer: Customer) -> CustomerType:
         accepted_terms=payload["accepted_terms"],
         terms_version=payload["terms_version"],
         metadata=_metadata_to_type(payload.get("metadata") or {}),
-        status=CustomerStatus(payload["status"]),
+        status=payload["status"],
         created_at=payload["created_at"],
         updated_at=payload.get("updated_at"),
         verified_at=payload.get("verified_at"),
@@ -408,6 +388,8 @@ def _customer_create_payload(input_data: CustomerCreateInput) -> Dict[str, Any]:
     raw = _convert_dataclass(input_data)
     if not raw.get("addresses"):
         raise GraphQLError("At least one address must be provided")
+    if not raw.get("security_questions"):
+        raw["security_questions"] = []
     metadata_items = raw.get("metadata") or []
     raw["metadata"] = {item["key"]: item.get("value") for item in metadata_items}
     return raw
@@ -418,7 +400,10 @@ def _customer_update_payload(input_data: CustomerUpdateInput) -> Dict[str, Any]:
     cleaned = _strip_none(raw)
     if "metadata" in cleaned:
         metadata_items = cleaned.get("metadata") or []
-        cleaned["metadata"] = {item["key"]: item.get("value") for item in metadata_items}
+        cleaned["metadata"] = {
+            item["key"]: item.get("value")
+            for item in metadata_items
+        }
     if not cleaned:
         raise GraphQLError("At least one field must be provided")
     return cleaned
@@ -461,7 +446,10 @@ def create_graphql_router(
         @strawberry.field
         def customers(self, info: Info[GraphQLContext, Any]) -> List[CustomerType]:
             storage = info.context.customer_storage
-            return [_customer_to_graphql(customer) for customer in storage.list_customers()]
+            return [
+                _customer_to_graphql(customer)
+                for customer in storage.list_customers()
+            ]
 
         @strawberry.field
         def customer(
@@ -542,7 +530,7 @@ def create_graphql_router(
                 {
                     **validated.model_dump(mode="python", exclude_none=True),
                     "id": str(uuid4()),
-                    "status": CustomerStatus.PENDING.value,
+                    "status": "pending",
                     "created_at": now,
                 }
             )
@@ -584,4 +572,8 @@ def create_graphql_router(
 
     schema_definition = strawberry.Schema(query=Query, mutation=Mutation)
 
-    return GraphQLRouter(schema_definition, context_getter=_context_getter)
+    return GraphQLRouter(
+        schema_definition,
+        context_getter=_context_getter,
+        graphiql=False,
+    )

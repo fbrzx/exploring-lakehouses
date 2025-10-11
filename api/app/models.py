@@ -63,7 +63,10 @@ class SecurityQuestion(BaseModel):
     question: str = Field(..., min_length=8, max_length=255)
     answer_hint: Optional[str] = Field(
         default=None,
-        description="Helper text that allows the customer to remember their answer without storing it directly.",
+        description=(
+            "Helper text that allows the customer to remember their answer without "
+            "storing it directly."
+        ),
         max_length=255,
     )
 
@@ -117,7 +120,9 @@ class CustomerBase(BaseModel):
     accepted_terms: bool = True
     terms_version: str = Field(
         default="2024-01",
-        description="Version identifier for the terms of service the customer accepted.",
+        description=(
+            "Version identifier for the terms of service the customer accepted."
+        ),
     )
     metadata: Dict[str, Optional[str]] = Field(
         default_factory=dict,

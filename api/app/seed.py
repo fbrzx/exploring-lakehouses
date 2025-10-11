@@ -13,8 +13,26 @@ from .main import load_customer_schema, resolve_customer_storage
 from .models import Customer
 
 
-FIRST_NAMES = ["Alex", "Jamie", "Jordan", "Taylor", "Morgan", "Riley", "Quinn", "Casey"]
-LAST_NAMES = ["Rivera", "Thompson", "Nguyen", "Patel", "Kim", "Garcia", "Smith", "Johnson"]
+FIRST_NAMES = [
+    "Alex",
+    "Jamie",
+    "Jordan",
+    "Taylor",
+    "Morgan",
+    "Riley",
+    "Quinn",
+    "Casey",
+]
+LAST_NAMES = [
+    "Rivera",
+    "Thompson",
+    "Nguyen",
+    "Patel",
+    "Kim",
+    "Garcia",
+    "Smith",
+    "Johnson",
+]
 CITIES = [
     ("San Francisco", "CA"),
     ("Seattle", "WA"),

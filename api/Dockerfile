@@ -14,6 +14,7 @@ COPY api/requirements.txt requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY api/app ./app
+COPY api/tests ./tests
 COPY schemas /schemas
 
 EXPOSE 8000
