@@ -9,3 +9,4 @@ frontend/dist/
 .notebook
 .sparkStaging/
 .ipynb_checkpoints/
+.DS_Store
