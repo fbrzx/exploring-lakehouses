@@ -1,0 +1,240 @@
+{
+  "$id": "https://example.com/schemas/customer.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Customer",
+  "type": "object",
+  "description": "Structured representation of an e-commerce customer profile captured during registration.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Customer identifier",
+      "description": "Server-generated unique identifier for the customer record."
+    },
+    "email": {
+      "type": "string",
+      "format": "email",
+      "title": "Primary email address"
+    },
+    "first_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50,
+      "title": "First name"
+    },
+    "last_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50,
+      "title": "Last name"
+    },
+    "phone_number": {
+      "type": ["string", "null"],
+      "pattern": "^\\+?[0-9\\-\\s]{7,20}$",
+      "title": "Contact phone number"
+    },
+    "date_of_birth": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "Optional date of birth used for rewards and compliance."
+    },
+    "preferred_language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 5,
+      "default": "en",
+      "description": "Preferred locale for communications."
+    },
+    "account_security": {
+      "type": "object",
+      "description": "Security preferences stored after onboarding.",
+      "properties": {
+        "password_strength_score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "mfa_enabled": {
+          "type": "boolean"
+        },
+        "recovery_email": {
+          "type": ["string", "null"],
+          "format": "email"
+        },
+        "backup_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 12
+          },
+          "maxItems": 5,
+          "uniqueItems": true
+        }
+      },
+      "required": ["password_strength_score", "mfa_enabled", "backup_codes"],
+      "additionalProperties": false
+    },
+    "marketing_preferences": {
+      "type": "object",
+      "properties": {
+        "email": {"type": "boolean", "default": true},
+        "sms": {"type": "boolean", "default": false},
+        "push": {"type": "boolean", "default": false},
+        "personalised_ads": {"type": "boolean", "default": false},
+        "product_recommendations": {"type": "boolean", "default": true}
+      },
+      "required": ["email", "sms", "push", "personalised_ads", "product_recommendations"],
+      "additionalProperties": false
+    },
+    "addresses": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": ["shipping", "billing", "other"],
+            "default": "shipping"
+          },
+          "street_line1": {
+            "type": "string",
+            "minLength": 1
+          },
+          "street_line2": {
+            "type": ["string", "null"]
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": ["string", "null"],
+            "minLength": 2,
+            "maxLength": 60
+          },
+          "postal_code": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 16
+          },
+          "country": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "description": "ISO 3166-1 alpha-2 country code."
+          },
+          "is_default": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "label",
+          "street_line1",
+          "city",
+          "postal_code",
+          "country",
+          "is_default"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "loyalty_tier": {
+      "type": "string",
+      "enum": ["bronze", "silver", "gold", "platinum"],
+      "default": "bronze"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+      },
+      "maxItems": 12,
+      "uniqueItems": true,
+      "default": []
+    },
+    "referred_by": {
+      "type": ["string", "null"]
+    },
+    "security_questions": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 255
+          },
+          "answer_hint": {
+            "type": ["string", "null"],
+            "maxLength": 255
+          }
+        },
+        "required": ["question"],
+        "additionalProperties": false
+      },
+      "default": []
+    },
+    "newsletter_opt_in": {
+      "type": "boolean",
+      "default": true
+    },
+    "allow_third_party_offers": {
+      "type": "boolean",
+      "default": false
+    },
+    "accepted_terms": {
+      "type": "boolean",
+      "const": true,
+      "description": "Indicates the customer accepted the latest terms of service."
+    },
+    "terms_version": {
+      "type": "string",
+      "description": "Version identifier for the accepted terms of service."
+    },
+    "metadata": {
+      "type": "object",
+      "default": {},
+      "additionalProperties": {
+        "type": ["string", "null"]
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["pending", "active", "suspended", "closed"],
+      "default": "pending"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "verified_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "email",
+    "first_name",
+    "last_name",
+    "addresses",
+    "account_security",
+    "marketing_preferences",
+    "accepted_terms",
+    "terms_version",
+    "status",
+    "created_at",
+    "loyalty_tier"
+  ],
+  "additionalProperties": false
+}
