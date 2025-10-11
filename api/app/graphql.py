@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field as dataclass_field, fields as dataclass_fields
-from dataclasses import make_dataclass
-from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Protocol, Type, Union, get_args, get_origin
+from dataclasses import dataclass, field, fields, is_dataclass
+from datetime import date, datetime
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional, Protocol
 from uuid import uuid4
 
 import strawberry
@@ -13,240 +13,430 @@ from strawberry.exceptions import GraphQLError
 from strawberry.fastapi import GraphQLRouter
 from strawberry.types import Info
 
-from .models import Todo
+from .models import Customer, CustomerCreate, CustomerUpdate
 
 
-class TodoStorageProtocol(Protocol):
-    def list_todos(self) -> List[Todo]:
+class CustomerStorageProtocol(Protocol):
+    def list_customers(self) -> List[Customer]:
         ...
 
-    def get_todo(self, todo_id: str) -> Optional[Todo]:
+    def get_customer(self, customer_id: str) -> Optional[Customer]:
         ...
 
-    def upsert_todo(self, todo: Todo) -> Todo:
+    def upsert_customer(self, customer: Customer) -> Customer:
         ...
 
-    def delete_todo(self, todo_id: str) -> bool:
+    def delete_customer(self, customer_id: str) -> bool:
         ...
 
 
 @dataclass
 class GraphQLContext:
-    storage: TodoStorageProtocol
+    storage: CustomerStorageProtocol
     validator: Draft7Validator
-    schema: Dict[str, Any]
 
 
-JSON_TYPE_MAPPING: Dict[str, Type[Any]] = {
-    "string": str,
-    "boolean": bool,
-    "integer": int,
-    "number": float,
-}
+@strawberry.enum
+class AddressLabel(Enum):
+    SHIPPING = "shipping"
+    BILLING = "billing"
+    OTHER = "other"
 
 
-def _normalise_name(raw: str, suffix: str) -> str:
-    base = "".join(char for char in raw.title() if char.isalnum()) or "Generated"
-    return f"{base}{suffix}"
+@strawberry.enum
+class LoyaltyTier(Enum):
+    BRONZE = "bronze"
+    SILVER = "silver"
+    GOLD = "gold"
+    PLATINUM = "platinum"
 
 
-def _python_type_from_schema(schema: Dict[str, Any]) -> Type[Any]:
-    type_hint = schema.get("type", "string")
-    if isinstance(type_hint, list):
-        non_null = [item for item in type_hint if item != "null"]
-        if not non_null:
-            return type(None)
-        base = _python_type_from_schema({**schema, "type": non_null[0]})
-        if "null" in type_hint:
-            return Optional[base]  # type: ignore[return-value]
-        return base
-    if type_hint == "array":
-        item_schema = schema.get("items", {"type": "string"})
-        item_type = _python_type_from_schema(item_schema)
-        return List[item_type]  # type: ignore[return-value]
-    if type_hint == "object":
-        return Dict[str, Any]
-    return JSON_TYPE_MAPPING.get(type_hint, str)
+@strawberry.enum
+class CustomerStatus(Enum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    CLOSED = "closed"
 
 
-def _is_optional(annotation: Type[Any]) -> bool:
-    origin = get_origin(annotation)
-    if origin is Union:
-        return type(None) in get_args(annotation)
-    return False
+@strawberry.type
+class MarketingPreferencesType:
+    email: bool
+    sms: bool
+    push: bool
+    personalised_ads: bool
+    product_recommendations: bool
 
 
-def _ensure_optional(annotation: Type[Any]) -> Type[Any]:
-    if _is_optional(annotation):
-        return annotation
-    return Optional[annotation]  # type: ignore[return-value]
+@strawberry.input
+class MarketingPreferencesInput:
+    email: bool = True
+    sms: bool = False
+    push: bool = False
+    personalised_ads: bool = False
+    product_recommendations: bool = True
 
 
-def _build_dataclass_fields(
-    schema: Dict[str, Any],
-    *,
-    exclude: Optional[set[str]] = None,
-    partial: bool = False,
-) -> List[tuple[str, Type[Any], Any]]:
-    properties = schema.get("properties", {})
-    required = set(schema.get("required", []))
-    exclude = exclude or set()
-
-    ordered_names: List[str] = [
-        name
-        for name in properties.keys()
-        if name in required and name not in exclude
-    ] + [name for name in properties.keys() if name not in required and name not in exclude]
-
-    fields_definition: List[tuple[str, Type[Any], Any]] = []
-
-    for name in ordered_names:
-        property_schema = properties[name]
-        annotation = _python_type_from_schema(property_schema)
-        if partial or name not in required:
-            annotation = _ensure_optional(annotation)
-            default_value = property_schema.get("default", None)
-            default = dataclass_field(default=default_value)
-        else:
-            default = dataclass_field()
-        fields_definition.append((name, annotation, default))
-
-    return fields_definition
+@strawberry.type
+class AddressType:
+    label: AddressLabel
+    street_line1: str
+    street_line2: Optional[str]
+    city: str
+    state: Optional[str]
+    postal_code: str
+    country: str
+    is_default: bool
 
 
-def _build_type(schema: Dict[str, Any]) -> Type[Any]:
-    type_name = _normalise_name(schema.get("title", "Todo"), "Type")
-    dataclass_type = make_dataclass(type_name, _build_dataclass_fields(schema), frozen=True)
-    return strawberry.type(dataclass_type)
+@strawberry.input
+class AddressInput:
+    label: AddressLabel = AddressLabel.SHIPPING
+    street_line1: str
+    street_line2: Optional[str] = None
+    city: str
+    state: Optional[str] = None
+    postal_code: str
+    country: str
+    is_default: bool = False
 
 
-def _build_input_type(
-    schema: Dict[str, Any],
-    *,
-    name: str,
-    exclude: Optional[set[str]] = None,
-    partial: bool = False,
-) -> Type[Any]:
-    dataclass_type = make_dataclass(
-        name,
-        _build_dataclass_fields(schema, exclude=exclude, partial=partial),
+@strawberry.type
+class SecurityQuestionType:
+    question: str
+    answer_hint: Optional[str]
+
+
+@strawberry.input
+class SecurityQuestionInput:
+    question: str
+    answer_hint: Optional[str] = None
+
+
+@strawberry.type
+class AccountSecurityType:
+    password_strength_score: int
+    mfa_enabled: bool
+    recovery_email: Optional[str]
+    backup_codes: List[str]
+
+
+@strawberry.input
+class AccountSecurityInput:
+    password_strength_score: int
+    mfa_enabled: bool = False
+    recovery_email: Optional[str] = None
+    backup_codes: List[str] = field(default_factory=list)
+
+
+@strawberry.type
+class KeyValueType:
+    key: str
+    value: Optional[str]
+
+
+@strawberry.input
+class KeyValueInput:
+    key: str
+    value: Optional[str] = None
+
+
+@strawberry.type
+class CustomerType:
+    id: str
+    email: str
+    first_name: str
+    last_name: str
+    phone_number: Optional[str]
+    date_of_birth: Optional[date]
+    preferred_language: str
+    account_security: AccountSecurityType
+    marketing_preferences: MarketingPreferencesType
+    addresses: List[AddressType]
+    loyalty_tier: LoyaltyTier
+    tags: List[str]
+    referred_by: Optional[str]
+    security_questions: List[SecurityQuestionType]
+    newsletter_opt_in: bool
+    allow_third_party_offers: bool
+    accepted_terms: bool
+    terms_version: str
+    metadata: List[KeyValueType]
+    status: CustomerStatus
+    created_at: datetime
+    updated_at: Optional[datetime]
+    verified_at: Optional[datetime]
+
+
+@strawberry.input
+class CustomerCreateInput:
+    email: str
+    first_name: str
+    last_name: str
+    phone_number: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    preferred_language: str = "en"
+    account_security: AccountSecurityInput
+    marketing_preferences: MarketingPreferencesInput = field(
+        default_factory=MarketingPreferencesInput
     )
-    return strawberry.input(dataclass_type)
+    addresses: List[AddressInput] = field(default_factory=list)
+    loyalty_tier: LoyaltyTier = LoyaltyTier.BRONZE
+    tags: List[str] = field(default_factory=list)
+    referred_by: Optional[str] = None
+    security_questions: List[SecurityQuestionInput] = field(default_factory=list)
+    newsletter_opt_in: bool = True
+    allow_third_party_offers: bool = False
+    accepted_terms: bool = True
+    terms_version: str = "2024-01"
+    metadata: List[KeyValueInput] = field(default_factory=list)
 
 
-def _todo_to_graphql(todo: Todo, graphql_type: Type[Any]) -> Any:
-    payload = todo.model_dump(mode="json", exclude_none=True)
-    kwargs: Dict[str, Any] = {}
-    for field in dataclass_fields(graphql_type):
-        if field.name in payload:
-            kwargs[field.name] = payload[field.name]
-    return graphql_type(**kwargs)
+@strawberry.input
+class CustomerUpdateInput:
+    email: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone_number: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    preferred_language: Optional[str] = None
+    account_security: Optional[AccountSecurityInput] = None
+    marketing_preferences: Optional[MarketingPreferencesInput] = None
+    addresses: Optional[List[AddressInput]] = None
+    loyalty_tier: Optional[LoyaltyTier] = None
+    tags: Optional[List[str]] = None
+    referred_by: Optional[str] = None
+    security_questions: Optional[List[SecurityQuestionInput]] = None
+    newsletter_opt_in: Optional[bool] = None
+    allow_third_party_offers: Optional[bool] = None
+    metadata: Optional[List[KeyValueInput]] = None
+    status: Optional[CustomerStatus] = None
+    verified_at: Optional[datetime] = None
+    accepted_terms: Optional[bool] = None
+    terms_version: Optional[str] = None
+
+
+def _convert_dataclass(payload: Any) -> Any:
+    if is_dataclass(payload):
+        return {
+            field_info.name: _convert_dataclass(getattr(payload, field_info.name))
+            for field_info in fields(payload)
+        }
+    if isinstance(payload, Enum):
+        return payload.value
+    if isinstance(payload, list):
+        return [_convert_dataclass(item) for item in payload]
+    if isinstance(payload, dict):
+        return {key: _convert_dataclass(value) for key, value in payload.items()}
+    return payload
+
+
+def _strip_none(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _strip_none(item)
+            for key, item in value.items()
+            if item is not None
+        }
+    if isinstance(value, list):
+        processed = [_strip_none(item) for item in value]
+        return [item for item in processed if item is not None]
+    return value
+
+
+def _account_security_to_type(data: Dict[str, Any]) -> AccountSecurityType:
+    return AccountSecurityType(
+        password_strength_score=data["password_strength_score"],
+        mfa_enabled=data["mfa_enabled"],
+        recovery_email=data.get("recovery_email"),
+        backup_codes=list(data.get("backup_codes", [])),
+    )
+
+
+def _marketing_preferences_to_type(data: Dict[str, Any]) -> MarketingPreferencesType:
+    return MarketingPreferencesType(
+        email=data["email"],
+        sms=data["sms"],
+        push=data["push"],
+        personalised_ads=data["personalised_ads"],
+        product_recommendations=data["product_recommendations"],
+    )
+
+
+def _address_to_type(data: Dict[str, Any]) -> AddressType:
+    return AddressType(
+        label=AddressLabel(data["label"]),
+        street_line1=data["street_line1"],
+        street_line2=data.get("street_line2"),
+        city=data["city"],
+        state=data.get("state"),
+        postal_code=data["postal_code"],
+        country=data["country"],
+        is_default=data.get("is_default", False),
+    )
+
+
+def _security_question_to_type(data: Dict[str, Any]) -> SecurityQuestionType:
+    return SecurityQuestionType(
+        question=data["question"],
+        answer_hint=data.get("answer_hint"),
+    )
+
+
+def _metadata_to_type(metadata: Dict[str, Optional[str]]) -> List[KeyValueType]:
+    return [
+        KeyValueType(key=key, value=value)
+        for key, value in metadata.items()
+    ]
+
+
+def _customer_to_graphql(customer: Customer) -> CustomerType:
+    payload = customer.model_dump(mode="python", exclude_none=False)
+    return CustomerType(
+        id=payload["id"],
+        email=payload["email"],
+        first_name=payload["first_name"],
+        last_name=payload["last_name"],
+        phone_number=payload.get("phone_number"),
+        date_of_birth=payload.get("date_of_birth"),
+        preferred_language=payload["preferred_language"],
+        account_security=_account_security_to_type(payload["account_security"]),
+        marketing_preferences=_marketing_preferences_to_type(
+            payload["marketing_preferences"]
+        ),
+        addresses=[_address_to_type(address) for address in payload["addresses"]],
+        loyalty_tier=LoyaltyTier(payload["loyalty_tier"]),
+        tags=list(payload.get("tags", [])),
+        referred_by=payload.get("referred_by"),
+        security_questions=[
+            _security_question_to_type(question)
+            for question in payload.get("security_questions", [])
+            if question is not None
+        ],
+        newsletter_opt_in=payload["newsletter_opt_in"],
+        allow_third_party_offers=payload["allow_third_party_offers"],
+        accepted_terms=payload["accepted_terms"],
+        terms_version=payload["terms_version"],
+        metadata=_metadata_to_type(payload.get("metadata") or {}),
+        status=CustomerStatus(payload["status"]),
+        created_at=payload["created_at"],
+        updated_at=payload.get("updated_at"),
+        verified_at=payload.get("verified_at"),
+    )
+
+
+def _create_payload_from_input(input_data: CustomerCreateInput) -> Dict[str, Any]:
+    raw = _convert_dataclass(input_data)
+    if not raw.get("addresses"):
+        raise GraphQLError("At least one address must be provided")
+    metadata_items = raw.get("metadata") or []
+    raw["metadata"] = {item["key"]: item.get("value") for item in metadata_items}
+    return raw
+
+
+def _update_payload_from_input(input_data: CustomerUpdateInput) -> Dict[str, Any]:
+    raw = _convert_dataclass(input_data)
+    cleaned = _strip_none(raw)
+    if "metadata" in cleaned:
+        metadata_items = cleaned.get("metadata") or []
+        cleaned["metadata"] = {item["key"]: item.get("value") for item in metadata_items}
+    if not cleaned:
+        raise GraphQLError("At least one field must be provided for update")
+    return cleaned
 
 
 def create_graphql_router(
     *,
     schema: Dict[str, Any],
-    storage_getter: Callable[[Request], TodoStorageProtocol],
+    storage_getter: Callable[[Request], CustomerStorageProtocol],
     validator_getter: Callable[[Request], Draft7Validator],
 ) -> GraphQLRouter:
-    graphql_type = _build_type(schema)
-    create_input = _build_input_type(
-        schema,
-        name=_normalise_name(schema.get("title", "Todo"), "CreateInput"),
-        exclude={"id", "created_at", "updated_at"},
-        partial=True,
-    )
-    update_input = _build_input_type(
-        schema,
-        name=_normalise_name(schema.get("title", "Todo"), "UpdateInput"),
-        exclude={"id", "created_at", "updated_at"},
-        partial=True,
-    )
+    _ = schema  # Schema still validated via validator
 
     def _context_getter(request: Request) -> GraphQLContext:
         return GraphQLContext(
             storage=storage_getter(request),
             validator=validator_getter(request),
-            schema=schema,
         )
-
-    def _create_payload(input_data: Any) -> Dict[str, Any]:
-        data = asdict(input_data)
-        if "title" not in data or data["title"] is None:
-            raise GraphQLError("Field 'title' is required")
-        if data.get("completed") is None:
-            data["completed"] = False
-        return {key: value for key, value in data.items() if value is not None}
-
-    def _update_payload(input_data: Any) -> Dict[str, Any]:
-        data = {key: value for key, value in asdict(input_data).items() if value is not None}
-        if not data:
-            raise GraphQLError("At least one field must be provided")
-        return data
 
     @strawberry.type
     class Query:
         @strawberry.field
-        def todos(self, info: Info[GraphQLContext, Any]) -> List[graphql_type]:  # type: ignore[valid-type]
+        def customers(self, info: Info[GraphQLContext, Any]) -> List[CustomerType]:
             storage = info.context.storage
-            return [_todo_to_graphql(todo, graphql_type) for todo in storage.list_todos()]
+            customers = storage.list_customers()
+            return [_customer_to_graphql(customer) for customer in customers]
 
         @strawberry.field
-        def todo(self, info: Info[GraphQLContext, Any], id: str) -> Optional[graphql_type]:  # type: ignore[valid-type]
+        def customer(
+            self,
+            info: Info[GraphQLContext, Any],
+            id: str,
+        ) -> Optional[CustomerType]:
             storage = info.context.storage
-            todo = storage.get_todo(id)
-            if not todo:
+            customer = storage.get_customer(id)
+            if not customer:
                 return None
-            return _todo_to_graphql(todo, graphql_type)
+            return _customer_to_graphql(customer)
 
     @strawberry.type
     class Mutation:
         @strawberry.mutation
-        def create_todo(self, info: Info[GraphQLContext, Any], input: create_input) -> graphql_type:  # type: ignore[valid-type]
+        def create_customer(
+            self,
+            info: Info[GraphQLContext, Any],
+            input: CustomerCreateInput,
+        ) -> CustomerType:
             storage = info.context.storage
             validator = info.context.validator
 
-            payload = _create_payload(input)
-            todo = Todo(
-                id=str(uuid4()),
-                title=payload["title"],
-                completed=payload.get("completed", False),
-                created_at=datetime.utcnow(),
+            payload = _create_payload_from_input(input)
+            validated = CustomerCreate.model_validate(payload)
+            now = datetime.utcnow()
+            customer = Customer.model_validate(
+                {
+                    **validated.model_dump(mode="python", exclude_none=True),
+                    "id": str(uuid4()),
+                    "status": CustomerStatus.PENDING.value,
+                    "created_at": now,
+                }
             )
-            validator.validate(todo.model_dump(mode="json", exclude_none=True))
-            storage.upsert_todo(todo)
-            return _todo_to_graphql(todo, graphql_type)
+            validator.validate(customer.model_dump(mode="json", exclude_none=True))
+            storage.upsert_customer(customer)
+            return _customer_to_graphql(customer)
 
         @strawberry.mutation
-        def update_todo(
+        def update_customer(
             self,
             info: Info[GraphQLContext, Any],
             id: str,
-            input: update_input,
-        ) -> graphql_type:  # type: ignore[valid-type]
+            input: CustomerUpdateInput,
+        ) -> CustomerType:
             storage = info.context.storage
             validator = info.context.validator
 
-            existing = storage.get_todo(id)
+            existing = storage.get_customer(id)
             if not existing:
-                raise GraphQLError("Todo not found")
+                raise GraphQLError("Customer not found")
 
-            updates = _update_payload(input)
-            updated = existing.model_copy(update=updates)
+            payload = _update_payload_from_input(input)
+            validated = CustomerUpdate.model_validate(payload)
+            updated = existing.model_copy(
+                update=validated.model_dump(mode="python", exclude_unset=True)
+            )
             updated.updated_at = datetime.utcnow()
             validator.validate(updated.model_dump(mode="json", exclude_none=True))
-            storage.upsert_todo(updated)
-            return _todo_to_graphql(updated, graphql_type)
+            storage.upsert_customer(updated)
+            return _customer_to_graphql(updated)
 
         @strawberry.mutation
-        def delete_todo(self, info: Info[GraphQLContext, Any], id: str) -> bool:
+        def delete_customer(self, info: Info[GraphQLContext, Any], id: str) -> bool:
             storage = info.context.storage
-            deleted = storage.delete_todo(id)
+            deleted = storage.delete_customer(id)
             if not deleted:
-                raise GraphQLError("Todo not found")
+                raise GraphQLError("Customer not found")
             return True
 
     schema_definition = strawberry.Schema(query=Query, mutation=Mutation)
 
     return GraphQLRouter(schema_definition, context_getter=_context_getter)
-

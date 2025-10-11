@@ -21,9 +21,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      TODO_APP_NAME: exploring-lakehouses-api
-      TODO_SPARK_MASTER: spark://spark-master:7077
-      TODO_DATA_PATH: /lakehouse/todos
+      CUSTOMER_APP_NAME: exploring-lakehouses-api
+      CUSTOMER_SPARK_MASTER: spark://spark-master:7077
+      CUSTOMER_DATA_PATH: /lakehouse/customers
     volumes:
       - ~/.img-data/lakehouse:/lakehouse
     depends_on:
@@ -62,8 +62,8 @@ services:
     environment:
       - JUPYTER_ENABLE_LAB=yes
       - JUPYTER_TOKEN=
-      - TODO_SPARK_MASTER=spark://spark-master:7077
-      - TODO_DATA_PATH=/lakehouse/todos
+      - CUSTOMER_SPARK_MASTER=spark://spark-master:7077
+      - CUSTOMER_DATA_PATH=/lakehouse/customers
     volumes:
       - ~/.img-data/lakehouse:/lakehouse
     depends_on:

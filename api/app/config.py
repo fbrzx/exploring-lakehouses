@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-DEFAULT_SCHEMA_PATH = BASE_DIR / "schemas" / "todo.schema.json"
+DEFAULT_SCHEMA_PATH = BASE_DIR / "schemas" / "customer.schema.json"
 
 
 def _default_allowed_origins() -> List[str]:
@@ -20,11 +20,11 @@ def _default_allowed_origins() -> List[str]:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="TODO_", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="CUSTOMER_", extra="ignore")
 
-    app_name: str = "Lakehouse TODO API"
+    app_name: str = "Lakehouse Customer API"
     spark_master: str = "local[*]"
-    data_path: str = "/lakehouse/todos"
+    data_path: str = "/lakehouse/customers"
     schema_path: Path = DEFAULT_SCHEMA_PATH
     allowed_origins: list[str] = Field(default_factory=_default_allowed_origins)
 
