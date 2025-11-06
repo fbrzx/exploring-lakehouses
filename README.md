@@ -1,6 +1,6 @@
 # Exploring Lakehouses
 
-A full-stack playground for dual-feature lakehouse workloads. The stack demonstrates how a FastAPI + Spark backend and Vite/React frontend can share JSON-schema contracts to power both TODO task management and rich customer onboarding flows.
+A full-stack playground for dual-feature lakehouse workloads. The stack demonstrates how a FastAPI + Spark backend and Vite/React frontend can share JSON-schema contracts to power a simple TODO app and seeded customer profiles.
 
 ## Architecture at a Glance
 

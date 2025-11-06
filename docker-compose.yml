@@ -9,7 +9,7 @@ services:
     depends_on:
       - api
     volumes:
-      - ~/.img-data/lakehouse:/lakehouse
+      - lakehouse:/lakehouse
 
   api:
     build:
@@ -24,7 +24,7 @@ services:
       APP_TODO_DATA_PATH: /lakehouse/todos
       APP_CUSTOMER_DATA_PATH: /lakehouse/customers
     volumes:
-      - ~/.img-data/lakehouse:/lakehouse
+      - lakehouse:/lakehouse
     depends_on:
       - spark-master
 
@@ -39,7 +39,7 @@ services:
       - SPARK_MODE=master
       - SPARK_MASTER_HOST=spark-master
     volumes:
-      - ~/.img-data/lakehouse:/lakehouse
+      - lakehouse:/lakehouse
 
   spark-worker:
     build:
@@ -54,7 +54,7 @@ services:
     depends_on:
       - spark-master
     volumes:
-      - ~/.img-data/lakehouse:/lakehouse
+      - lakehouse:/lakehouse
 
   jupyter:
     build: ./notebooks
@@ -68,10 +68,18 @@ services:
       - APP_TODO_DATA_PATH=/lakehouse/todos
       - JUPYTER_TOKEN=<your_secret>
     volumes:
-      - ~/.img-data/lakehouse:/lakehouse
+      - lakehouse:/lakehouse
     depends_on:
       - spark-master
 
 networks:
   default:
     name: lakehouse-net
+
+volumes:
+  lakehouse:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/lakehouse

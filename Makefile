@@ -4,6 +4,7 @@ help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' Makefile | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 up: ## Start the full stack
+	mkdir -p data/lakehouse
 	docker-compose up -d
 
 down: ## Stop and remove the stack
@@ -33,4 +34,4 @@ format: ## Format source code (dockerised)
 
 clean-data: ## Remove persisted lakehouse data (todos and customers)
 	docker-compose down
-	rm -rf ~/.img-data/lakehouse/todos ~/.img-data/lakehouse/customers
+	rm -rf data
