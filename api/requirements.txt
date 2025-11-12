@@ -9,6 +9,6 @@ pytest==8.0.0
 pytest-cov==4.1.0
 httpx==0.26.0
 flake8==7.0.0
-black==24.1.1
+black==24.3.0
 mypy==1.8.0
 strawberry-graphql==0.211.1
