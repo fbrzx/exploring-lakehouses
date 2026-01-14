@@ -11,4 +11,4 @@ httpx==0.26.0
 flake8==7.0.0
 black==24.1.1
 mypy==1.8.0
-strawberry-graphql==0.211.1
+strawberry-graphql==0.257.0
